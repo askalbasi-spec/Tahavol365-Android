@@ -1,6 +1,13 @@
 package ir.enginplus.tahavol365
 
 import android.os.Bundle
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.DialogProperties
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -50,18 +57,25 @@ private fun TahavolApp() {
     var selectedArea by remember { mutableIntStateOf(-1) }
     var showDatePicker by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var areas by remember { mutableStateOf(loadGrowthAreas(prefs)) }
+    var showAddArea by remember { mutableStateOf(false) }
+    var showAddProgram by remember { mutableStateOf(false) }
+    var showExitSave by remember { mutableStateOf(false) }
+    var showExitConfirm by remember { mutableStateOf(false) }
+    var pendingExitSave by remember { mutableStateOf(false) }
     val dateText = selectedDate.toString()
     val dayNumber = (ChronoUnit.DAYS.between(startDate, selectedDate) + 1).toInt()
-    val allPrograms = growthAreas.sumOf { it.programs.size }
-    val completedToday = growthAreas.sumOf { area ->
+    val allPrograms = areas.sumOf { it.programs.size }
+    val completedToday = areas.sumOf { area ->
         area.programs.count { prefs.getBoolean(doneKey(dateText, area.name, it.title), false) }
     }
     val percent = completedToday.toFloat() / allPrograms.toFloat()
-    BackHandler(enabled = selectedArea >= 0) { selectedArea = -1 }
+    BackHandler { if (selectedArea >= 0) selectedArea = -1 else showExitSave = true }
 
     MaterialTheme(colorScheme = lightColorScheme()) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Scaffold(
+                containerColor = Color.Transparent,
                 topBar = {
                     TopAppBar(
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface, titleContentColor = MaterialTheme.colorScheme.onSurface, navigationIconContentColor = MaterialTheme.colorScheme.onSurface),
@@ -77,7 +91,7 @@ private fun TahavolApp() {
                                 Text("تحول ۳۶۵", fontWeight = FontWeight.Bold)
                                 Text(
                                     if (selectedArea < 0) "داشبورد سلامت و توسعه فردی"
-                                    else growthAreas[selectedArea].name,
+                                    else areas[selectedArea].name,
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
@@ -85,6 +99,8 @@ private fun TahavolApp() {
                     )
                 }
             ) { padding ->
+                Box(Modifier.fillMaxSize()) {
+                WellnessBackdrop(areaIndex = selectedArea)
                 Column(
                     Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -99,23 +115,56 @@ private fun TahavolApp() {
 
                     if (selectedArea < 0) {
                         Dashboard(
+                            areas = areas,
                             dateText = dateText,
                             completedToday = completedToday,
                             allPrograms = allPrograms,
                             percent = percent,
                             prefs = prefs,
                             refresh = refresh,
-                            onOpenArea = { selectedArea = it }
+                            onOpenArea = { selectedArea = it },
+                            onAddArea = { showAddArea = true }
                         )
                     } else {
                         AreaScreen(
+                            areas = areas,
                             areaIndex = selectedArea,
                             dateText = dateText,
                             prefs = prefs,
-                            onChanged = { refresh++ }
+                            onChanged = { refresh++ },
+                            onAddProgram = { showAddProgram = true }
                         )
                     }
                 }
+                }
+            }
+
+            if (showAddArea) {
+                AddAreaDialog(onDismiss = { showAddArea = false }) { name, description ->
+                    val newArea = GrowthArea(name, description, emptyList())
+                    areas = areas + newArea; saveGrowthAreas(prefs, areas); showAddArea = false
+                }
+            }
+            if (showAddProgram && selectedArea in areas.indices) {
+                AddProgramDialog(onDismiss = { showAddProgram = false }) { program ->
+                    val updated = areas.toMutableList(); val a = updated[selectedArea]
+                    updated[selectedArea] = a.copy(programs = a.programs + program)
+                    areas = updated; saveGrowthAreas(prefs, areas); refresh++; showAddProgram = false
+                }
+            }
+            if (showExitSave) {
+                AlertDialog(onDismissRequest = { showExitSave = false },
+                    title = { Text("ذخیره تغییرات") },
+                    text = { Text("آیا تغییرات و اطلاعات ثبت‌شده ذخیره گردد؟") },
+                    confirmButton = { TextButton(onClick = { pendingExitSave = true; showExitSave = false; showExitConfirm = true }) { Text("بله، ذخیره شود") } },
+                    dismissButton = { TextButton(onClick = { pendingExitSave = false; showExitSave = false; showExitConfirm = true }) { Text("خیر، ذخیره نشود") } })
+            }
+            if (showExitConfirm) {
+                AlertDialog(onDismissRequest = { showExitConfirm = false },
+                    title = { Text("تأیید نهایی خروج") },
+                    text = { Text("آیا مطمئن هستید که می‌خواهید از برنامه خارج شوید؟") },
+                    confirmButton = { TextButton(onClick = { if (pendingExitSave) prefs.edit().commit(); showExitConfirm = false; (context as? android.app.Activity)?.finish() }) { Text("بله، خارج شو") } },
+                    dismissButton = { TextButton(onClick = { showExitConfirm = false }) { Text("خیر، بازگشت به برنامه") } })
             }
 
             if (showDatePicker) {
@@ -171,13 +220,15 @@ private fun DateNavigator(
 
 @Composable
 private fun Dashboard(
+    areas: List<GrowthArea>,
     dateText: String,
     completedToday: Int,
     allPrograms: Int,
     percent: Float,
     prefs: android.content.SharedPreferences,
     refresh: Int,
-    onOpenArea: (Int) -> Unit
+    onOpenArea: (Int) -> Unit,
+    onAddArea: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -204,7 +255,8 @@ private fun Dashboard(
             }
         }
 
-        Text("۱۰ اسلوب تحول فردی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("اسلوب‌های تحول فردی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        OutlinedButton(onClick = onAddArea, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن اسلوب جدید (۱۱ و بعدی)") }
         Text("برای ورود به برنامه‌های اجرایی هر اسلوب، دکمه مربوط را انتخاب کنید.",
             style = MaterialTheme.typography.bodySmall)
 
@@ -215,7 +267,7 @@ private fun Dashboard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             userScrollEnabled = false
         ) {
-            itemsIndexed(growthAreas) { index, area ->
+            itemsIndexed(areas) { index, area ->
                 val done = area.programs.count {
                     prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
                 }
@@ -227,8 +279,8 @@ private fun Dashboard(
             }
         }
 
-        Text("نمودار پیشرفت ۱۰ اسلوب", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        growthAreas.forEach { area ->
+        Text("نمودار پیشرفت اسلوب‌ها", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        areas.forEach { area ->
             val done = area.programs.count {
                 prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
             }
@@ -291,12 +343,14 @@ private fun AreaDashboardButton(title: String, done: Int, onClick: () -> Unit) {
 
 @Composable
 private fun AreaScreen(
+    areas: List<GrowthArea>,
     areaIndex: Int,
     dateText: String,
     prefs: android.content.SharedPreferences,
-    onChanged: () -> Unit
+    onChanged: () -> Unit,
+    onAddProgram: () -> Unit
 ) {
-    val area = growthAreas[areaIndex]
+    val area = areas[areaIndex]
     val areaDone = area.programs.count {
         prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
     }
@@ -308,6 +362,7 @@ private fun AreaScreen(
         Text("پیشرفت این اسلوب: " + areaDone + " از ۱۰",
             fontWeight = FontWeight.SemiBold)
         LinearProgressIndicator(progress = { areaDone / 10f }, modifier = Modifier.fillMaxWidth())
+        OutlinedButton(onClick = onAddProgram, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن برنامه جدید (برنامه " + (area.programs.size + 1) + ")") }
         area.programs.forEachIndexed { index, program ->
             ProgramCard(
                 areaName = area.name,
