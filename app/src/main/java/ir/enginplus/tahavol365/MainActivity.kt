@@ -274,6 +274,7 @@ private fun Dashboard(
                 AreaDashboardButton(
                     title = area.name,
                     done = done,
+                    total = area.programs.size,
                     onClick = { onOpenArea(index) }
                 )
             }
@@ -322,7 +323,7 @@ private fun ProgressDonut(progress: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AreaDashboardButton(title: String, done: Int, onClick: () -> Unit) {
+private fun AreaDashboardButton(title: String, done: Int, total: Int, onClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().height(88.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
@@ -335,8 +336,8 @@ private fun AreaDashboardButton(title: String, done: Int, onClick: () -> Unit) {
         ) {
             Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
-            Text(done.toString() + " از ۱۰ تمرین", style = MaterialTheme.typography.labelSmall)
-            LinearProgressIndicator(progress = { done / 10f }, modifier = Modifier.fillMaxWidth())
+            Text(done.toString() + " از " + total + " تمرین", style = MaterialTheme.typography.labelSmall)
+            LinearProgressIndicator(progress = { done.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -359,9 +360,9 @@ private fun AreaScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(area.description, style = MaterialTheme.typography.bodyMedium)
-        Text("پیشرفت این اسلوب: " + areaDone + " از ۱۰",
+        Text("پیشرفت این اسلوب: " + areaDone + " از " + area.programs.size,
             fontWeight = FontWeight.SemiBold)
-        LinearProgressIndicator(progress = { areaDone / 10f }, modifier = Modifier.fillMaxWidth())
+        LinearProgressIndicator(progress = { areaDone.toFloat() / area.programs.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
         OutlinedButton(onClick = onAddProgram, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن برنامه جدید (برنامه " + (area.programs.size + 1) + ")") }
         area.programs.forEachIndexed { index, program ->
             ProgramCard(
