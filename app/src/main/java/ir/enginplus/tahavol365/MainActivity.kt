@@ -63,6 +63,9 @@ private fun TahavolApp() {
     var showExitSave by remember { mutableStateOf(false) }
     var showExitConfirm by remember { mutableStateOf(false) }
     var pendingExitSave by remember { mutableStateOf(false) }
+    var loggedIn by remember { mutableStateOf(prefs.getBoolean("auth_logged_in", false)) }
+    var showProfileEditor by remember { mutableStateOf(false) }
+    var profileRefresh by remember { mutableIntStateOf(0) }
     val dateText = selectedDate.toString()
     val dayNumber = (ChronoUnit.DAYS.between(startDate, selectedDate) + 1).toInt()
     val allPrograms = areas.sumOf { it.programs.size }
@@ -70,10 +73,13 @@ private fun TahavolApp() {
         area.programs.count { prefs.getBoolean(doneKey(dateText, area.name, it.title), false) }
     }
     val percent = completedToday.toFloat() / allPrograms.toFloat()
-    BackHandler { if (selectedArea >= 0) selectedArea = -1 else showExitSave = true }
+    BackHandler(enabled = loggedIn) { if (selectedArea >= 0) selectedArea = -1 else showExitSave = true }
 
     MaterialTheme(colorScheme = lightColorScheme()) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            if (!loggedIn) {
+                LoginScreen(prefs = prefs, onLogin = { loggedIn = true; profileRefresh++ })
+            } else {
             Scaffold(
                 containerColor = Color.Transparent,
                 topBar = {
@@ -123,7 +129,10 @@ private fun TahavolApp() {
                             prefs = prefs,
                             refresh = refresh,
                             onOpenArea = { selectedArea = it },
-                            onAddArea = { showAddArea = true }
+                            onAddArea = { showAddArea = true },
+                            profileRefresh = profileRefresh,
+                            onEditProfile = { showProfileEditor = true },
+                            onLogout = { prefs.edit().putBoolean("auth_logged_in", false).commit(); loggedIn = false }
                         )
                     } else {
                         AreaScreen(
@@ -139,6 +148,9 @@ private fun TahavolApp() {
                 }
             }
 
+            if (showProfileEditor) {
+                ProfileEditorDialog(prefs = prefs, onDismiss = { showProfileEditor = false }, onSaved = { profileRefresh++ })
+            }
             if (showAddArea) {
                 AddAreaDialog(onDismiss = { showAddArea = false }) { name, description ->
                     val newArea = GrowthArea(name, description, emptyList())
@@ -187,6 +199,7 @@ private fun TahavolApp() {
                     DatePicker(state = pickerState)
                 }
             }
+            }
         }
     }
 }
@@ -228,12 +241,16 @@ private fun Dashboard(
     prefs: android.content.SharedPreferences,
     refresh: Int,
     onOpenArea: (Int) -> Unit,
-    onAddArea: () -> Unit
+    onAddArea: () -> Unit,
+    profileRefresh: Int,
+    onEditProfile: () -> Unit,
+    onLogout: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        ProfileHeader(prefs = prefs, onEdit = onEditProfile, onLogout = onLogout)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -288,8 +305,8 @@ private fun Dashboard(
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(area.name, modifier = Modifier.width(104.dp), style = MaterialTheme.typography.bodySmall)
-                LinearProgressIndicator(progress = { done / 10f }, modifier = Modifier.weight(1f))
-                Text(done.toString() + "/۱۰", style = MaterialTheme.typography.labelSmall)
+                LinearProgressIndicator(progress = { done.toFloat() / area.programs.size.coerceAtLeast(1) }, modifier = Modifier.weight(1f))
+                Text(done.toString() + "/" + area.programs.size, style = MaterialTheme.typography.labelSmall)
             }
         }
         Spacer(Modifier.height(20.dp))
