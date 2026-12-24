@@ -9,6 +9,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -60,16 +62,16 @@ internal fun LoginScreen(prefs: SharedPreferences, onLogin: () -> Unit) {
         }
     }
     Column(
-        Modifier.fillMaxSize().background(Color(0xFFF0F5F1)).padding(24.dp),
+        Modifier.fillMaxSize().background(Color(0xFFF0F5F1)).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        verticalArrangement = Arrangement.Top
     ) {
-        AppMark(Modifier.size(104.dp))
+        AppMark(Modifier.size(88.dp))
         Spacer(Modifier.height(12.dp))
         Text("تحول ۳۶۵", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Color(0xFF205C49))
         Text("هر روز، یک قدم به نسخه بهتر خودت", color = Color(0xFF527064))
         Spacer(Modifier.height(20.dp))
-        AvatarView(avatarUri, Modifier.size(88.dp))
+        AvatarView(avatarUri, Modifier.size(76.dp))
         TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("انتخاب تصویر پروفایل از گالری") }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -151,7 +153,7 @@ internal fun ProfileEditorDialog(prefs: SharedPreferences, onDismiss: () -> Unit
         onDismissRequest = onDismiss,
         title = { Text("پروفایل من") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AvatarView(avatar, Modifier.size(76.dp).align(Alignment.CenterHorizontally))
                 TextButton(onClick = { picker.launch(arrayOf("image/*")) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("تغییر تصویر") }
                 OutlinedTextField(name, { name = it }, label = { Text("نام نمایشی") }, singleLine = true)
