@@ -32,26 +32,28 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TahavolApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("tahavol365", 0) }
-    var startDateText by remember {
-        mutableStateOf(prefs.getString("start_date", LocalDate.now().toString()) ?: LocalDate.now().toString())
+    val today = LocalDate.now()
+    val todayText = today.toString()
+    val startDateText = remember {
+        prefs.getString("start_date", todayText) ?: todayText
     }
     val startDate = remember(startDateText) {
-        runCatching { LocalDate.parse(startDateText) }.getOrDefault(LocalDate.now())
+        runCatching { LocalDate.parse(startDateText) }.getOrDefault(today)
     }
-    val today = LocalDate.now()
     val elapsed = (ChronoUnit.DAYS.between(startDate, today) + 1).coerceAtLeast(1)
     val dayNumber = elapsed.coerceAtMost(365).toInt()
-    val todayKey = "done_\${today}"
+    val todayKey = "done_" + todayText
     var completed by remember(todayKey) {
         mutableStateOf(prefs.getStringSet(todayKey, emptySet())?.toSet() ?: emptySet())
     }
     var weight by remember { mutableStateOf(prefs.getString("weight", "") ?: "") }
     var waist by remember { mutableStateOf(prefs.getString("waist", "") ?: "") }
-    var note by remember { mutableStateOf(prefs.getString("note_\${today}", "") ?: "") }
+    var note by remember { mutableStateOf(prefs.getString("note_" + todayText, "") ?: "") }
 
     MaterialTheme {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -69,8 +71,10 @@ private fun TahavolApp() {
                     contentPadding = PaddingValues(vertical = 16.dp)
                 ) {
                     item {
-                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                            shape = RoundedCornerShape(20.dp)) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                            shape = RoundedCornerShape(20.dp)
+                        ) {
                             Column(Modifier.fillMaxWidth().padding(18.dp)) {
                                 Text("مسیر یک‌ساله شما", style = MaterialTheme.typography.titleMedium)
                                 Text("روز $dayNumber از ۳۶۵", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -86,8 +90,10 @@ private fun TahavolApp() {
                     }
                     items(areas) { area ->
                         Card(shape = RoundedCornerShape(14.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Checkbox(checked = area in completed, onCheckedChange = { checked ->
                                     val updated = completed.toMutableSet().apply {
                                         if (checked) add(area) else remove(area)
@@ -119,7 +125,7 @@ private fun TahavolApp() {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("یادداشت امروز", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 OutlinedTextField(value = note, onValueChange = {
-                                    note = it; prefs.edit().putString("note_\${today}", it).apply()
+                                    note = it; prefs.edit().putString("note_" + todayText, it).apply()
                                 }, label = { Text("امروز چه چیزی یاد گرفتم؟") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                             }
                         }
