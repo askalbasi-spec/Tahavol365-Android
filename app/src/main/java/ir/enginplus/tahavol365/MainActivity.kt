@@ -2,6 +2,7 @@ package ir.enginplus.tahavol365
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -56,12 +57,14 @@ private fun TahavolApp() {
         area.programs.count { prefs.getBoolean(doneKey(dateText, area.name, it.title), false) }
     }
     val percent = completedToday.toFloat() / allPrograms.toFloat()
+    BackHandler(enabled = selectedArea >= 0) { selectedArea = -1 }
 
     MaterialTheme(colorScheme = lightColorScheme()) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Scaffold(
                 topBar = {
                     TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface, titleContentColor = MaterialTheme.colorScheme.onSurface, navigationIconContentColor = MaterialTheme.colorScheme.onSurface),
                         navigationIcon = {
                             if (selectedArea >= 0) {
                                 IconButton(onClick = { selectedArea = -1 }) {
@@ -155,10 +158,10 @@ private fun DateNavigator(
         ) {
             TextButton(onClick = onPrevious) { Text("روز قبل") }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(date.format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd")),
-                    fontWeight = FontWeight.Bold)
+                Text(toJalali(date), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(if (dayNumber in 1..365) "روز " + dayNumber + " از ۳۶۵" else "خارج از بازه دوره",
-                    style = MaterialTheme.typography.labelSmall)
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(persianWeekday(date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 TextButton(onClick = onPick) { Text("انتخاب از تقویم") }
             }
             TextButton(onClick = onNext) { Text("روز بعد") }
@@ -315,8 +318,74 @@ private fun AreaScreen(
                 onChanged = onChanged
             )
         }
+        DailyAreaReport(areaName = area.name, dateText = dateText, programTitles = area.programs.map { it.title }, prefs = prefs)
         Spacer(Modifier.height(20.dp))
     }
+}
+
+@Composable
+private fun DailyAreaReport(
+    areaName: String,
+    dateText: String,
+    programTitles: List<String>,
+    prefs: android.content.SharedPreferences
+) {
+    val completed = programTitles.count { prefs.getBoolean(doneKey(dateText, areaName, it), false) }
+    val notes = programTitles.count {
+        !prefs.getString("reflection_" + dateText + "_" + areaName + "_" + it, "").isNullOrBlank()
+    }
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("گزارش پیشرفت روزانه", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("اسلوب: " + areaName)
+            Text("تاریخ: " + dateText)
+            Text("تمرین‌های انجام‌شده: " + completed + " از " + programTitles.size)
+            LinearProgressIndicator(progress = { completed.toFloat() / programTitles.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+            Text("درصد پیشرفت: " + (completed * 100 / programTitles.size.coerceAtLeast(1)) + "٪")
+            Text("یادداشت‌های ثبت‌شده: " + notes + " از " + programTitles.size)
+            Text(if (completed == programTitles.size) "نتیجه امروز: همه تمرین‌ها انجام شده است." else "تمرین‌های باقی‌مانده: " + (programTitles.size - completed))
+        }
+    }
+}
+
+private fun persianWeekday(date: LocalDate): String = when (date.dayOfWeek.value) {
+    1 -> "دوشنبه"
+    2 -> "سه‌شنبه"
+    3 -> "چهارشنبه"
+    4 -> "پنج‌شنبه"
+    5 -> "جمعه"
+    6 -> "شنبه"
+    else -> "یکشنبه"
+}
+
+private fun toJalali(date: LocalDate): String {
+    val gy = date.year
+    val gm = date.monthValue
+    val gd = date.dayOfMonth
+    val monthDays = intArrayOf(0, 31, if (java.time.Year.isLeap(gy)) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    var jy = if (gy > 1600) 979 else 0
+    val gyBase = if (gy > 1600) gy - 1600 else gy - 621
+    var days = 365 * gyBase + (gyBase + 3) / 4 - (gyBase + 99) / 100 + (gyBase + 399) / 400 - 80 + gd
+    for (i in 1 until gm) days += monthDays[i]
+    jy += 33 * (days / 12053).toInt()
+    var rem = (days % 12053).toInt()
+    jy += 4 * (rem / 1461)
+    rem %= 1461
+    if (rem > 365) {
+        jy += (rem - 1) / 365
+        rem = (rem - 1) % 365
+    }
+    val jm: Int
+    val jd: Int
+    if (rem < 186) {
+        jm = 1 + rem / 31
+        jd = 1 + rem % 31
+    } else {
+        jm = 7 + (rem - 186) / 30
+        jd = 1 + (rem - 186) % 30
+    }
+    return String.format(java.util.Locale("fa"), "%04d/%02d/%02d", jy, jm, jd)
 }
 
 private fun doneKey(date: String, area: String, title: String) =
