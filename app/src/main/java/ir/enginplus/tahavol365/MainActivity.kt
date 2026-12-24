@@ -363,7 +363,7 @@ private fun toJalali(date: LocalDate): String {
     val gy = date.year
     val gm = date.monthValue
     val gd = date.dayOfMonth
-    val monthDays = intArrayOf(0, 31, if (java.time.Year.isLeap(gy)) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    val monthDays = intArrayOf(0, 31, if (java.time.Year.isLeap(gy.toLong())) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
     var jy = if (gy > 1600) 979 else 0
     val gyBase = if (gy > 1600) gy - 1600 else gy - 621
     var days = 365 * gyBase + (gyBase + 3) / 4 - (gyBase + 99) / 100 + (gyBase + 399) / 400 - 80 + gd
