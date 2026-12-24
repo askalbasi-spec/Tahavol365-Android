@@ -3,21 +3,31 @@ package ir.enginplus.tahavol365
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 
 class MainActivity : ComponentActivity() {
@@ -33,18 +43,17 @@ private fun TahavolApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("tahavol365", 0) }
     val today = LocalDate.now()
-    val todayText = today.toString()
-    val startText = remember { prefs.getString("start_date", todayText) ?: todayText }
+    val startText = prefs.getString("start_date", today.toString()) ?: today.toString()
     val startDate = remember(startText) { runCatching { LocalDate.parse(startText) }.getOrDefault(today) }
-    val elapsed = (ChronoUnit.DAYS.between(startDate, today) + 1).coerceAtLeast(1)
-    val dayNumber = elapsed.coerceAtMost(365).toInt()
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var note by remember { mutableStateOf(prefs.getString("reflection_" + todayText, "") ?: "") }
+    var selectedDate by remember { mutableStateOf(today) }
+    var selectedArea by remember { mutableIntStateOf(-1) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val dateText = selectedDate.toString()
+    val dayNumber = (ChronoUnit.DAYS.between(startDate, selectedDate) + 1).toInt()
     val allPrograms = growthAreas.sumOf { it.programs.size }
-    val completedToday = growthAreas.sumOf { areaIndex ->
-        areaIndex.programs.count { program ->
-            prefs.getBoolean(doneKey(todayText, areaIndex.name, program.title), false)
-        }
+    val completedToday = growthAreas.sumOf { area ->
+        area.programs.count { prefs.getBoolean(doneKey(dateText, area.name, it.title), false) }
     }
     val percent = completedToday.toFloat() / allPrograms.toFloat()
 
@@ -52,90 +61,261 @@ private fun TahavolApp() {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Scaffold(
                 topBar = {
-                    TopAppBar(title = {
-                        Column {
-                            Text("تحول ۳۶۵", fontWeight = FontWeight.Bold)
-                            Text("سامانه جامع برنامه‌ریزی و پایش رشد فردی", style = MaterialTheme.typography.labelSmall)
+                    TopAppBar(
+                        navigationIcon = {
+                            if (selectedArea >= 0) {
+                                IconButton(onClick = { selectedArea = -1 }) {
+                                    Text("‹", style = MaterialTheme.typography.headlineMedium)
+                                }
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text("تحول ۳۶۵", fontWeight = FontWeight.Bold)
+                                Text(
+                                    if (selectedArea < 0) "داشبورد سلامت و توسعه فردی"
+                                    else growthAreas[selectedArea].name,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
                         }
-                    })
+                    )
                 }
             ) { padding ->
                 Column(
-                    Modifier.fillMaxSize().padding(padding),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Card(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("روز $dayNumber از ۳۶۵", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            Text("امروز $completedToday تمرین از $allPrograms تمرین روزانه تکمیل شده است.")
-                            LinearProgressIndicator(progress = { percent }, modifier = Modifier.fillMaxWidth())
-                            Text("پیشرفت اجرای امروز: ${(percent * 100).toInt()}٪", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    ScrollableTabRow(
-                        selectedTabIndex = selectedTab,
-                        edgePadding = 8.dp,
-                        divider = {}
-                    ) {
-                        growthAreas.forEachIndexed { index, area ->
-                            Tab(
-                                selected = selectedTab == index,
-                                onClick = { selectedTab = index },
-                                text = { Text(area.name, maxLines = 1) }
-                            )
-                        }
-                    }
-                    val area = growthAreas[selectedTab]
-                    Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(area.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(area.description, style = MaterialTheme.typography.bodyMedium)
-                        val areaDone = area.programs.count { prefs.getBoolean(doneKey(todayText, area.name, it.title), false) }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("پیشرفت این اسلوب: $areaDone از ۱۰", fontWeight = FontWeight.SemiBold)
-                            LinearProgressIndicator(
-                                progress = { areaDone / 10f },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        area.programs.forEachIndexed { index, program ->
-                            ProgramCard(
-                                areaName = area.name,
-                                programNumber = index + 1,
-                                program = program,
-                                dateText = todayText,
-                                prefs = prefs
-                            )
-                        }
-                        if (selectedTab == 0) {
-                            Card(shape = RoundedCornerShape(16.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("پایش روزانه و بازتاب", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text("در پایان روز بنویسید: امروز چه چیزی انجام شد؟ چه چیزی دشوار بود؟ فردا چه تغییری می‌دهم؟")
-                                    OutlinedTextField(
-                                        value = note,
-                                        onValueChange = {
-                                            note = it
-                                            prefs.edit().putString("reflection_" + todayText, it).apply()
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        minLines = 3,
-                                        label = { Text("بازتاب و آموخته‌های امروز") }
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(20.dp))
+                    DateNavigator(
+                        date = selectedDate,
+                        dayNumber = dayNumber,
+                        onPrevious = { selectedDate = selectedDate.minusDays(1) },
+                        onNext = { selectedDate = selectedDate.plusDays(1) },
+                        onPick = { showDatePicker = true }
+                    )
+
+                    if (selectedArea < 0) {
+                        Dashboard(
+                            dateText = dateText,
+                            completedToday = completedToday,
+                            allPrograms = allPrograms,
+                            percent = percent,
+                            prefs = prefs,
+                            refresh = refresh,
+                            onOpenArea = { selectedArea = it }
+                        )
+                    } else {
+                        AreaScreen(
+                            areaIndex = selectedArea,
+                            dateText = dateText,
+                            prefs = prefs,
+                            onChanged = { refresh++ }
+                        )
                     }
                 }
             }
+
+            if (showDatePicker) {
+                val pickerState = rememberDatePickerState(
+                    initialSelectedDateMillis = selectedDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                )
+                DatePickerDialog(
+                    onDismissRequest = { showDatePicker = false },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val millis = pickerState.selectedDateMillis
+                            if (millis != null) selectedDate = LocalDate.ofEpochDay(millis / 86400000L)
+                            showDatePicker = false
+                        }) { Text("تأیید تاریخ") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showDatePicker = false }) { Text("انصراف") }
+                    }
+                ) {
+                    DatePicker(state = pickerState)
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun DateNavigator(
+    date: LocalDate,
+    dayNumber: Int,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onPick: () -> Unit
+) {
+    Card(shape = RoundedCornerShape(16.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            TextButton(onClick = onPrevious) { Text("روز قبل") }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(date.format(java.time.format.DateTimeFormatter.ofPattern("yyyy/MM/dd")),
+                    fontWeight = FontWeight.Bold)
+                Text(if (dayNumber in 1..365) "روز " + dayNumber + " از ۳۶۵" else "خارج از بازه دوره",
+                    style = MaterialTheme.typography.labelSmall)
+                TextButton(onClick = onPick) { Text("انتخاب از تقویم") }
+            }
+            TextButton(onClick = onNext) { Text("روز بعد") }
+        }
+    }
+}
+
+@Composable
+private fun Dashboard(
+    dateText: String,
+    completedToday: Int,
+    allPrograms: Int,
+    percent: Float,
+    prefs: android.content.SharedPreferences,
+    refresh: Int,
+    onOpenArea: (Int) -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("پیشرفت روز انتخاب‌شده", fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(completedToday.toString() + " تمرین از " + allPrograms + " تمرین انجام شده")
+                    Text((percent * 100).toInt().toString() + "٪ تکمیل",
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
+                ProgressDonut(progress = percent, modifier = Modifier.size(104.dp))
+            }
+        }
+
+        Text("۱۰ اسلوب تحول فردی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("برای ورود به برنامه‌های اجرایی هر اسلوب، دکمه مربوط را انتخاب کنید.",
+            style = MaterialTheme.typography.bodySmall)
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxWidth().height(540.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            userScrollEnabled = false
+        ) {
+            itemsIndexed(growthAreas) { index, area ->
+                val done = area.programs.count {
+                    prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
+                }
+                AreaDashboardButton(
+                    title = area.name,
+                    done = done,
+                    onClick = { onOpenArea(index) }
+                )
+            }
+        }
+
+        Text("نمودار پیشرفت ۱۰ اسلوب", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        growthAreas.forEach { area ->
+            val done = area.programs.count {
+                prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(area.name, modifier = Modifier.width(104.dp), style = MaterialTheme.typography.bodySmall)
+                LinearProgressIndicator(progress = { done / 10f }, modifier = Modifier.weight(1f))
+                Text(done.toString() + "/۱۰", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun ProgressDonut(progress: Float, modifier: Modifier = Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 12.dp.toPx()
+            drawArc(
+                color = androidx.compose.ui.graphics.Color(0xFFD7DCE5),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+                size = Size(size.width, size.height)
+            )
+            drawArc(
+                color = androidx.compose.ui.graphics.Color(0xFF246B59),
+                startAngle = -90f,
+                sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                useCenter = false,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+                size = Size(size.width, size.height)
+            )
+        }
+        Text((progress * 100).toInt().toString() + "٪", fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun AreaDashboardButton(title: String, done: Int, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().height(88.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(10.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            Text(done.toString() + " از ۱۰ تمرین", style = MaterialTheme.typography.labelSmall)
+            LinearProgressIndicator(progress = { done / 10f }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun AreaScreen(
+    areaIndex: Int,
+    dateText: String,
+    prefs: android.content.SharedPreferences,
+    onChanged: () -> Unit
+) {
+    val area = growthAreas[areaIndex]
+    val areaDone = area.programs.count {
+        prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(area.description, style = MaterialTheme.typography.bodyMedium)
+        Text("پیشرفت این اسلوب: " + areaDone + " از ۱۰",
+            fontWeight = FontWeight.SemiBold)
+        LinearProgressIndicator(progress = { areaDone / 10f }, modifier = Modifier.fillMaxWidth())
+        area.programs.forEachIndexed { index, program ->
+            ProgramCard(
+                areaName = area.name,
+                programNumber = index + 1,
+                program = program,
+                dateText = dateText,
+                prefs = prefs,
+                onChanged = onChanged
+            )
+        }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
@@ -148,7 +328,8 @@ private fun ProgramCard(
     programNumber: Int,
     program: DailyProgram,
     dateText: String,
-    prefs: android.content.SharedPreferences
+    prefs: android.content.SharedPreferences,
+    onChanged: () -> Unit
 ) {
     val key = doneKey(dateText, areaName, program.title)
     var checked by remember(key) { mutableStateOf(prefs.getBoolean(key, false)) }
@@ -156,14 +337,18 @@ private fun ProgramCard(
     var reflection by remember(reflectionKey) {
         mutableStateOf(prefs.getString(reflectionKey, "") ?: "")
     }
+    var saved by remember(reflectionKey) { mutableStateOf(true) }
+
     Card(shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("برنامه $programNumber: ${program.title}", modifier = Modifier.weight(1f),
+                Text("برنامه " + programNumber + ": " + program.title,
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Checkbox(checked = checked, onCheckedChange = {
                     checked = it
                     prefs.edit().putBoolean(key, it).apply()
+                    onChanged()
                 })
             }
             Text("هدف", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -172,18 +357,28 @@ private fun ProgramCard(
             Text(program.practice)
             Text("روش اجرا", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(program.method)
-            Text("شاخص ثبت نتیجه: ${program.measure}", style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold)
+            Text("شاخص ثبت نتیجه: " + program.measure,
+                style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 value = reflection,
                 onValueChange = {
                     reflection = it
-                    prefs.edit().putString(reflectionKey, it).apply()
+                    saved = false
                 },
                 modifier = Modifier.fillMaxWidth(),
-                minLines = 1,
+                minLines = 2,
                 label = { Text("نتیجه، عدد یا یادداشت اجرای امروز") }
             )
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = {
+                    prefs.edit().putString(reflectionKey, reflection).commit()
+                    saved = true
+                }) { Text("ذخیره یادداشت") }
+                Text(if (saved) "ذخیره شده" else "تغییرات ذخیره نشده",
+                    color = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelMedium)
+            }
             Text(if (checked) "وضعیت: انجام شد" else "وضعیت: در انتظار اجرا",
                 color = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium)
