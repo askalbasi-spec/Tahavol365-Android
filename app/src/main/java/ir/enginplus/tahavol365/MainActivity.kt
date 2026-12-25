@@ -205,15 +205,24 @@ private fun TahavolApp() {
             }
             if (showAddArea) {
                 AddAreaDialog(onDismiss = { showAddArea = false }) { name, description ->
-                    val newArea = GrowthArea(name, description, emptyList())
-                    areas = areas + newArea; saveGrowthAreas(prefs, areas); showAddArea = false
+                    if (spendPoints(prefs, ADD_AREA_COST)) {
+                        val newArea = GrowthArea(name, description, emptyList())
+                        areas = areas + newArea
+                        prefs.edit().putBoolean(areaPermanentKey(name), true).apply()
+                        saveGrowthAreas(prefs, areas)
+                        showAddArea = false
+                    }
                 }
             }
             if (showAddProgram && selectedArea in areas.indices) {
                 AddProgramDialog(onDismiss = { showAddProgram = false }) { program ->
-                    val updated = areas.toMutableList(); val a = updated[selectedArea]
-                    updated[selectedArea] = a.copy(programs = a.programs + program)
-                    areas = updated; saveGrowthAreas(prefs, areas); refresh++; showAddProgram = false
+                    if (spendPoints(prefs, ADD_PROGRAM_COST)) {
+                        val updated = areas.toMutableList(); val a = updated[selectedArea]
+                        updated[selectedArea] = a.copy(programs = a.programs + program)
+                        areas = updated; saveGrowthAreas(prefs, areas); refresh++; showAddProgram = false
+                    } else {
+                        showAddProgram = false
+                    }
                 }
             }
             if (showExitSave) {
@@ -302,12 +311,14 @@ private fun Dashboard(
     onEditArea: (Int) -> Unit,
     onDeleteArea: (Int) -> Unit
 ) {
+    var showAreaCostWarning by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ProfileHeader(prefs = prefs, onEdit = onEditProfile, onLogout = onLogout)
         ThemeSelector(selectedId = themeId, onSelected = onThemeChange)
+        RewardsCenter(prefs = prefs, refresh = refresh)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -330,7 +341,9 @@ private fun Dashboard(
         }
 
         Text("اسلوب‌های تحول فردی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        OutlinedButton(onClick = onAddArea, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن اسلوب جدید (۱۱ و بعدی)") }
+        OutlinedButton(onClick = {
+            if (currentPoints(prefs) >= ADD_AREA_COST) onAddArea() else showAreaCostWarning = true
+        }, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن اسلوب جدید ($ADD_AREA_COST امتیاز)") }
         Text("برای ورود به برنامه‌های اجرایی هر اسلوب، دکمه مربوط را انتخاب کنید.",
             style = MaterialTheme.typography.bodySmall)
 
@@ -353,6 +366,8 @@ private fun Dashboard(
                                 title = area.name,
                                 done = done,
                                 total = area.programs.size,
+                                areaIndex = index,
+                                prefs = prefs,
                                 onClick = { onOpenArea(index) }
                             )
                             Row(
@@ -388,6 +403,14 @@ private fun Dashboard(
             }
         }
         Spacer(Modifier.height(20.dp))
+    }
+    if (showAreaCostWarning) {
+        AlertDialog(
+            onDismissRequest = { showAreaCostWarning = false },
+            title = { Text("امتیاز کافی نیست") },
+            text = { Text("برای افزودن اسلوب جدید به $ADD_AREA_COST امتیاز نیاز داری. موجودی: ${currentPoints(prefs)}") },
+            confirmButton = { TextButton(onClick = { showAreaCostWarning = false }) { Text("متوجه شدم") } }
+        )
     }
 }
 
@@ -431,9 +454,20 @@ private fun ProgressDonut(progress: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AreaDashboardButton(title: String, done: Int, total: Int, onClick: () -> Unit) {
+private fun AreaDashboardButton(
+    title: String,
+    done: Int,
+    total: Int,
+    areaIndex: Int,
+    prefs: android.content.SharedPreferences,
+    onClick: () -> Unit
+) {
+    var unlocked by remember(title, areaIndex) { mutableStateOf(isAreaUnlocked(prefs, areaIndex, title)) }
+    var showUnlockDialog by remember { mutableStateOf(false) }
     Card(
-        modifier = Modifier.fillMaxWidth().height(88.dp).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().height(88.dp).clickable {
+            if (unlocked) onClick() else showUnlockDialog = true
+        },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
     ) {
@@ -442,11 +476,28 @@ private fun AreaDashboardButton(title: String, done: Int, total: Int, onClick: (
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+            Text(title + if (unlocked) "" else " 🔒", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
             Text(done.toString() + " از " + total + " تمرین", style = MaterialTheme.typography.labelSmall)
             LinearProgressIndicator(progress = { done.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = progressColor(done.toFloat() / total.coerceAtLeast(1)))
         }
+    }
+    if (showUnlockDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnlockDialog = false },
+            title = { Text("اسلوب پولی") },
+            text = { Text("برای بازکردن این اسلوب به $AREA_UNLOCK_COST امتیاز نیاز داری. دسترسی به مدت $AREA_UNLOCK_DAYS روز فعال می‌شود. موجودی فعلی: ${currentPoints(prefs)} امتیاز.") },
+            confirmButton = {
+                TextButton(enabled = currentPoints(prefs) >= AREA_UNLOCK_COST, onClick = {
+                    if (unlockAreaForSevenDays(prefs, title)) {
+                        unlocked = true
+                        showUnlockDialog = false
+                        onClick()
+                    }
+                }) { Text("بازکردن با امتیاز") }
+            },
+            dismissButton = { TextButton(onClick = { showUnlockDialog = false }) { Text("بعداً") } }
+        )
     }
 }
 
@@ -461,6 +512,7 @@ private fun AreaScreen(
     onEditProgram: (Int) -> Unit,
     onDeleteProgram: (Int) -> Unit
 ) {
+    var showProgramCostWarning by remember { mutableStateOf(false) }
     val area = areas[areaIndex]
     val areaDone = area.programs.count {
         prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
@@ -473,7 +525,9 @@ private fun AreaScreen(
         Text("پیشرفت این اسلوب: " + areaDone + " از " + area.programs.size,
             fontWeight = FontWeight.SemiBold)
         LinearProgressIndicator(progress = { areaDone.toFloat() / area.programs.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = progressColor(areaDone.toFloat() / area.programs.size.coerceAtLeast(1)))
-        OutlinedButton(onClick = onAddProgram, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن برنامه جدید (برنامه " + (area.programs.size + 1) + ")") }
+        OutlinedButton(onClick = {
+            if (currentPoints(prefs) >= ADD_PROGRAM_COST) onAddProgram() else showProgramCostWarning = true
+        }, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن برنامه جدید ($ADD_PROGRAM_COST امتیاز)") }
         area.programs.forEachIndexed { index, program ->
             ProgramCard(
                 areaName = area.name,
@@ -488,6 +542,14 @@ private fun AreaScreen(
         }
         DailyAreaReport(areaName = area.name, dateText = dateText, programTitles = area.programs.map { it.title }, prefs = prefs)
         Spacer(Modifier.height(20.dp))
+    }
+    if (showProgramCostWarning) {
+        AlertDialog(
+            onDismissRequest = { showProgramCostWarning = false },
+            title = { Text("امتیاز کافی نیست") },
+            text = { Text("برای افزودن برنامه جدید به $ADD_PROGRAM_COST امتیاز نیاز داری. موجودی: ${currentPoints(prefs)}") },
+            confirmButton = { TextButton(onClick = { showProgramCostWarning = false }) { Text("متوجه شدم") } }
+        )
     }
 }
 
@@ -587,6 +649,7 @@ private fun ProgramCard(
                 Checkbox(checked = checked, onCheckedChange = {
                     checked = it
                     prefs.edit().putBoolean(key, it).apply()
+                    if (it) awardProgramCompletion(prefs, dateText, areaName, program.title)
                     onChanged()
                 })
                 TextButton(onClick = onEdit) { Text("ویرایش") }
