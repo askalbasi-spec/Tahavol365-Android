@@ -153,7 +153,7 @@ private fun TahavolApp() {
                             }
                             2 -> AnalyticsTab(prefs, areas, refresh)
                             3 -> GamesTab(prefs) { refresh++ }
-                            else -> StoreTab(prefs, areas) { refresh++ }
+                            else -> StoreTab(prefs, areas, onAddArea = { selectedTab = 1; showAddArea = true }, onOpenAreas = { selectedTab = 1 }, onChanged = { refresh++ })
                         }
                     }
                 }
