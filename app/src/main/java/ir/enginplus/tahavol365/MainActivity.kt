@@ -85,84 +85,76 @@ private fun TahavolApp() {
             if (!loggedIn) {
                 LoginScreen(prefs = prefs, onLogin = { loggedIn = true; profileRefresh++ })
             } else {
+            var selectedTab by remember { mutableIntStateOf(0) }
             Scaffold(
                 containerColor = Color.Transparent,
                 topBar = {
                     TopAppBar(
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface, titleContentColor = MaterialTheme.colorScheme.onSurface, navigationIconContentColor = MaterialTheme.colorScheme.onSurface),
-                        navigationIcon = {
-                            if (selectedArea >= 0) {
-                                IconButton(onClick = { selectedArea = -1 }) {
-                                    Text("‹", style = MaterialTheme.typography.headlineMedium)
-                                }
-                            }
-                        },
                         title = {
                             Column {
                                 Text("تحول ۳۶۵", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                                Text(
-                                    if (selectedArea < 0) "داشبورد سلامت و توسعه فردی"
-                                    else areas[selectedArea].name,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                Text(listOf("خانه و کیف پول", "اسلوب‌ها و برنامه‌ها", "تحلیل عملکرد", "چالش‌های ذهنی")[selectedTab], style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     )
-                }
+                },
+                bottomBar = { FourTabBar(selectedTab) { selectedTab = it; selectedArea = -1 } }
             ) { padding ->
                 Box(Modifier.fillMaxSize()) {
-                WellnessBackdrop(areaIndex = selectedArea)
-                Column(
-                    Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    DateNavigator(
-                        date = selectedDate,
-                        dayNumber = dayNumber,
-                        onPrevious = { selectedDate = selectedDate.minusDays(1) },
-                        onNext = { selectedDate = selectedDate.plusDays(1) },
-                        onPick = { showDatePicker = true }
-                    )
-
-                    if (selectedArea < 0) {
-                        Dashboard(
-                            areas = areas,
-                            dateText = dateText,
-                            completedToday = completedToday,
-                            allPrograms = allPrograms,
-                            percent = percent,
-                            prefs = prefs,
-                            refresh = refresh,
-                            onOpenArea = { selectedArea = it },
-                            onAddArea = { showAddArea = true },
-                            profileRefresh = profileRefresh,
-                            onEditProfile = { showProfileEditor = true },
-                            onLogout = { prefs.edit().putBoolean("auth_logged_in", false).commit(); loggedIn = false },
-                            themeId = themeId,
-                            onThemeChange = { themeId = it; prefs.edit().putString("theme_id", it).apply() },
-                            onEditArea = { editAreaIndex = it },
-                            onDeleteArea = { deleteAreaIndex = it },
-                            onRestoreBackup = {
-                                areas = loadGrowthAreas(prefs)
-                                themeId = prefs.getString("theme_id", "green") ?: "green"
-                                refresh++
-                                profileRefresh++
-                                selectedArea = -1
+                    WellnessBackdrop(areaIndex = selectedArea)
+                    Column(
+                        Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (selectedArea >= 0) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                                TextButton(onClick = { selectedArea = -1 }) { Text("← بازگشت به اسلوب‌ها") }
                             }
-                        )
-                    } else {
-                        AreaScreen(
-                            areas = areas,
-                            areaIndex = selectedArea,
-                            dateText = dateText,
-                            prefs = prefs,
-                            onChanged = { refresh++ },
-                            onAddProgram = { showAddProgram = true },
-                            onEditProgram = { editProgramIndex = it },
-                            onDeleteProgram = { deleteProgramIndex = it }
-                        )
+                            AreaScreen(
+                                areas = areas, areaIndex = selectedArea, dateText = dateText, prefs = prefs,
+                                onChanged = { refresh++ }, onAddProgram = { showAddProgram = true },
+                                onEditProgram = { editProgramIndex = it }, onDeleteProgram = { deleteProgramIndex = it }
+                            )
+                        } else when (selectedTab) {
+                            0 -> {
+                                DateNavigator(
+                                    date = selectedDate, dayNumber = dayNumber,
+                                    onPrevious = { selectedDate = selectedDate.minusDays(1) },
+                                    onNext = { selectedDate = selectedDate.plusDays(1) },
+                                    onPick = { showDatePicker = true }
+                                )
+                                HomeOverview(
+                                    prefs = prefs, completed = completedToday, total = allPrograms, percent = percent,
+                                    onEditProfile = { showProfileEditor = true },
+                                    onLogout = { prefs.edit().putBoolean("auth_logged_in", false).commit(); loggedIn = false },
+                                    refresh = refresh,
+                                    onBackupRestored = {
+                                        areas = loadGrowthAreas(prefs)
+                                        themeId = prefs.getString("theme_id", "green") ?: "green"
+                                        refresh++; profileRefresh++; selectedArea = -1
+                                    }
+                                )
+                            }
+                            1 -> {
+                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("اسلوب‌های رشد و توسعه", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                    Text("پنج اسلوب نخست رایگان‌اند؛ سایر اسلوب‌ها با امتیاز یا خرید قابل دسترسی هستند.", style = MaterialTheme.typography.bodySmall)
+                                    Button(onClick = { showAddArea = true }, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن اسلوب جدید • $ADD_AREA_COST امتیاز") }
+                                    areas.forEachIndexed { index, area ->
+                                        val done = area.programs.count { prefs.getBoolean(doneKey(dateText, area.name, it.title), false) }
+                                        AreaDashboardButton(area.name, done, area.programs.size, index, prefs) { selectedArea = index }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                            TextButton(onClick = { editAreaIndex = index }) { Text("ویرایش") }
+                                            TextButton(onClick = { deleteAreaIndex = index }) { Text("حذف", color = MaterialTheme.colorScheme.error) }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(12.dp))
+                                }
+                            }
+                            2 -> AnalyticsTab(prefs, areas, refresh)
+                            else -> GamesTab(prefs) { refresh++ }
+                        }
                     }
-                }
                 }
             }
 
@@ -289,7 +281,7 @@ private fun DateNavigator(
             TextButton(onClick = onPrevious) { Text("روز قبل") }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(toJalali(date), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Text(if (dayNumber in 1..365) "روز " + dayNumber + " از ۳۶۵" else "خارج از بازه دوره",
+                Text(if (dayNumber in 1..365) "روز " + faDigits(dayNumber) + " از ۳۶۵" else "خارج از بازه دوره",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(persianWeekday(date), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 TextButton(onClick = onPick) { Text("انتخاب از تقویم") }
