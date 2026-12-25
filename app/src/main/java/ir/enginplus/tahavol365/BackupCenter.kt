@@ -24,6 +24,7 @@ private fun createBackupJson(prefs: SharedPreferences): String {
         .put("createdAt", System.currentTimeMillis())
     val data = JSONObject()
     prefs.all.forEach { (key, value) ->
+        if (key == "auth_logged_in") return@forEach
         val entry = JSONObject()
         when (value) {
             is String -> entry.put("type", "string").put("value", value)
