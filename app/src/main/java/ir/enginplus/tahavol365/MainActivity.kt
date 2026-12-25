@@ -93,12 +93,12 @@ private fun TahavolApp() {
                         title = {
                             Column {
                                 Text("تحول ۳۶۵", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                                Text(listOf("خانه و کیف پول", "اسلوب‌ها و برنامه‌ها", "تحلیل عملکرد", "چالش‌های ذهنی")[selectedTab], style = MaterialTheme.typography.labelSmall)
+                                Text(listOf("خانه و کیف پول", "اسلوب‌ها و برنامه‌ها", "تحلیل عملکرد", "بازی‌های پیشرفته", "فروشگاه")[selectedTab], style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     )
                 },
-                bottomBar = { FourTabBar(selectedTab) { selectedTab = it; selectedArea = -1 } }
+                bottomBar = { FiveTabBar(selectedTab) { selectedTab = it; selectedArea = -1 } }
             ) { padding ->
                 Box(Modifier.fillMaxSize()) {
                     WellnessBackdrop(areaIndex = selectedArea)
@@ -152,7 +152,8 @@ private fun TahavolApp() {
                                 }
                             }
                             2 -> AnalyticsTab(prefs, areas, refresh)
-                            else -> GamesTab(prefs) { refresh++ }
+                            3 -> GamesTab(prefs) { refresh++ }
+                            else -> StoreTab(prefs, areas) { refresh++ }
                         }
                     }
                 }
