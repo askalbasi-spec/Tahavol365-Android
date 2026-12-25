@@ -343,7 +343,7 @@ private fun SequencePuzzle(prefs: SharedPreferences, close: () -> Unit, changed:
 }
 
 @Composable
-internal fun StoreTab(prefs: SharedPreferences, areas: List<GrowthArea>, onChanged: () -> Unit) {
+internal fun StoreTab(prefs: SharedPreferences, areas: List<GrowthArea>, onAddArea: () -> Unit, onOpenAreas: () -> Unit, onChanged: () -> Unit) {
     var selected by remember { mutableIntStateOf(-1) }
     var refresh by remember { mutableIntStateOf(0) }
     val points=currentPoints(prefs)
@@ -358,9 +358,9 @@ internal fun StoreTab(prefs: SharedPreferences, areas: List<GrowthArea>, onChang
         }
         StoreOffer("بازکردن اسلوب پولی", "دسترسی ۷ روزه به یک اسلوب قفل‌شده", "۱۰۰ امتیاز", "انتخاب اسلوب") { selected=1 }
         StoreOffer("افزودن اسلوب جدید", "ساخت یک اسلوب شخصی", "۱۵۰ امتیاز", "خرید با امتیاز") {
-            if(spendPoints(prefs,ADD_AREA_COST)){refresh++;onChanged()} else selected=2
+            onAddArea()
         }
-        StoreOffer("افزودن برنامه", "افزودن یک برنامه به اسلوب انتخابی", "۳۰ امتیاز", "خرید با امتیاز") { selected=3 }
+        StoreOffer("افزودن برنامه", "افزودن برنامه به اسلوب انتخابی", "۳۰ امتیاز", "رفتن به اسلوب‌ها") { onOpenAreas() }
         Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("خرید درون‌برنامه‌ای کافه‌بازار", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
