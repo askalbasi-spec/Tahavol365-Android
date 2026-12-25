@@ -66,6 +66,7 @@ private fun TahavolApp() {
     var loggedIn by remember { mutableStateOf(prefs.getBoolean("auth_logged_in", false)) }
     var showProfileEditor by remember { mutableStateOf(false) }
     var profileRefresh by remember { mutableIntStateOf(0) }
+    var themeId by remember { mutableStateOf(prefs.getString("theme_id", "green") ?: "green") }
     val dateText = selectedDate.toString()
     val dayNumber = (ChronoUnit.DAYS.between(startDate, selectedDate) + 1).toInt()
     val allPrograms = areas.sumOf { it.programs.size }
@@ -75,7 +76,7 @@ private fun TahavolApp() {
     val percent = completedToday.toFloat() / allPrograms.toFloat()
     BackHandler(enabled = loggedIn) { if (selectedArea >= 0) selectedArea = -1 else showExitSave = true }
 
-    MaterialTheme(colorScheme = lightColorScheme()) {
+    MaterialTheme(colorScheme = schemeForTheme(themeById(themeId))) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             if (!loggedIn) {
                 LoginScreen(prefs = prefs, onLogin = { loggedIn = true; profileRefresh++ })
@@ -94,7 +95,7 @@ private fun TahavolApp() {
                         },
                         title = {
                             Column {
-                                Text("تحول ۳۶۵", fontWeight = FontWeight.Bold)
+                                Text("تحول ۳۶۵", fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                                 Text(
                                     if (selectedArea < 0) "داشبورد سلامت و توسعه فردی"
                                     else areas[selectedArea].name,
@@ -132,7 +133,9 @@ private fun TahavolApp() {
                             onAddArea = { showAddArea = true },
                             profileRefresh = profileRefresh,
                             onEditProfile = { showProfileEditor = true },
-                            onLogout = { prefs.edit().putBoolean("auth_logged_in", false).commit(); loggedIn = false }
+                            onLogout = { prefs.edit().putBoolean("auth_logged_in", false).commit(); loggedIn = false },
+                            themeId = themeId,
+                            onThemeChange = { themeId = it; prefs.edit().putString("theme_id", it).apply() }
                         )
                     } else {
                         AreaScreen(
@@ -244,13 +247,16 @@ private fun Dashboard(
     onAddArea: () -> Unit,
     profileRefresh: Int,
     onEditProfile: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    themeId: String,
+    onThemeChange: (String) -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ProfileHeader(prefs = prefs, onEdit = onEditProfile, onLogout = onLogout)
+        ThemeSelector(selectedId = themeId, onSelected = onThemeChange)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -305,7 +311,7 @@ private fun Dashboard(
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(area.name, modifier = Modifier.width(104.dp), style = MaterialTheme.typography.bodySmall)
-                LinearProgressIndicator(progress = { done.toFloat() / area.programs.size.coerceAtLeast(1) }, modifier = Modifier.weight(1f))
+                LinearProgressIndicator(progress = { done.toFloat() / area.programs.size.coerceAtLeast(1) }, modifier = Modifier.weight(1f), color = progressColor(done.toFloat() / area.programs.size.coerceAtLeast(1)))
                 Text(done.toString() + "/" + area.programs.size, style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -313,6 +319,19 @@ private fun Dashboard(
     }
 }
 
+@Composable
+private fun ThemeSelector(selectedId: String, onSelected: (String) -> Unit) {
+ var expanded by remember { mutableStateOf(false) }
+ Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+  Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+   Text("قالب ظاهری برنامه", Modifier.weight(1f))
+   Box { TextButton(onClick = { expanded = true }) { Text(themeById(selectedId).title + " ▾") }
+    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) { appThemes.forEach { option -> DropdownMenuItem(text = { Text(option.title) }, onClick = { onSelected(option.id); expanded = false }) } }
+   }
+  }
+ }
+}
+private fun progressColor(progress: Float): Color = when { progress < 0.5f -> Color(0xFFD84343); progress < 0.8f -> Color(0xFFE0A322); else -> Color(0xFF2E8B57) }
 @Composable
 private fun ProgressDonut(progress: Float, modifier: Modifier = Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -354,7 +373,7 @@ private fun AreaDashboardButton(title: String, done: Int, total: Int, onClick: (
             Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
             Text(done.toString() + " از " + total + " تمرین", style = MaterialTheme.typography.labelSmall)
-            LinearProgressIndicator(progress = { done.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = { done.toFloat() / total.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = progressColor(done.toFloat() / total.coerceAtLeast(1)))
         }
     }
 }
@@ -379,7 +398,7 @@ private fun AreaScreen(
         Text(area.description, style = MaterialTheme.typography.bodyMedium)
         Text("پیشرفت این اسلوب: " + areaDone + " از " + area.programs.size,
             fontWeight = FontWeight.SemiBold)
-        LinearProgressIndicator(progress = { areaDone.toFloat() / area.programs.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+        LinearProgressIndicator(progress = { areaDone.toFloat() / area.programs.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = progressColor(areaDone.toFloat() / area.programs.size.coerceAtLeast(1)))
         OutlinedButton(onClick = onAddProgram, modifier = Modifier.fillMaxWidth()) { Text("＋ افزودن برنامه جدید (برنامه " + (area.programs.size + 1) + ")") }
         area.programs.forEachIndexed { index, program ->
             ProgramCard(
@@ -414,7 +433,7 @@ private fun DailyAreaReport(
             Text("اسلوب: " + areaName)
             Text("تاریخ: " + dateText)
             Text("تمرین‌های انجام‌شده: " + completed + " از " + programTitles.size)
-            LinearProgressIndicator(progress = { completed.toFloat() / programTitles.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = { completed.toFloat() / programTitles.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = progressColor(completed.toFloat() / programTitles.size.coerceAtLeast(1)))
             Text("درصد پیشرفت: " + (completed * 100 / programTitles.size.coerceAtLeast(1)) + "٪")
             Text("یادداشت‌های ثبت‌شده: " + notes + " از " + programTitles.size)
             Text(if (completed == programTitles.size) "نتیجه امروز: همه تمرین‌ها انجام شده است." else "تمرین‌های باقی‌مانده: " + (programTitles.size - completed))
