@@ -78,65 +78,43 @@ private fun awardGame(prefs: SharedPreferences, gameId: String): Boolean {
 
 @Composable
 internal fun RewardsCenter(prefs: SharedPreferences, refresh: Int) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var points by remember(refresh) { mutableIntStateOf(currentPoints(prefs)) }
     var streak by remember(refresh) { mutableIntStateOf(prefs.getInt("daily_streak", 0)) }
-    var showShop by remember { mutableStateOf(false) }
-    var showMemory by remember { mutableStateOf(false) }
-    var showFocus by remember { mutableStateOf(false) }
-    var showQuiz by remember { mutableStateOf(false) }
-    var showSurvey by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val claimed = prefs.getString("daily_reward_date", "") == LocalDate.now().toString()
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("کیف پول امتیاز تحول", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("موجودی: $points امتیاز", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                    Text("روزهای استمرار: $streak", style = MaterialTheme.typography.bodySmall)
+                    Text("کیف پول امتیاز", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(faDigits(points) + " امتیاز", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("زنجیره استمرار: " + faDigits(streak) + " روز", style = MaterialTheme.typography.bodySmall)
                 }
-                Text("★", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.primary)
+                Text("✦", style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
             }
             Button(onClick = {
                 val earned = claimDailyReward(prefs)
-                points = currentPoints(prefs)
-                streak = prefs.getInt("daily_streak", 0)
-                message = if (earned > 0) "امروز $earned امتیاز دریافت کردی." else "امتیاز امروز قبلاً دریافت شده است."
+                points = currentPoints(prefs); streak = prefs.getInt("daily_streak", 0)
+                message = if (earned > 0) "امروز " + faDigits(earned) + " امتیاز دریافت کردی." else "پاداش امروز قبلاً دریافت شده است."
             }, enabled = !claimed, modifier = Modifier.fillMaxWidth()) {
-                Text(if (claimed) "امتیاز روزانه دریافت شده" else "دریافت ۵ امتیاز روزانه")
+                Text(if (claimed) "پاداش روزانه دریافت شده" else "دریافت ۵ امتیاز روزانه")
             }
             if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { showShop = true }, modifier = Modifier.weight(1f)) { Text("فروشگاه امتیاز") }
-                OutlinedButton(onClick = { showSurvey = true }, modifier = Modifier.weight(1f),
-                    enabled = !prefs.getBoolean(surveyWeekKey(), false)) { Text("نظرسنجی +۱۰") }
-            }
-            Text("بازی‌های امتیازی؛ هر بازی روزانه تا ۵ امتیاز", fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = { showMemory = true }, modifier = Modifier.weight(1f)) { Text("حافظه") }
-                OutlinedButton(onClick = { showFocus = true }, modifier = Modifier.weight(1f)) { Text("تمرکز") }
-                OutlinedButton(onClick = { showQuiz = true }, modifier = Modifier.weight(1f)) { Text("دانستنی") }
-            }
-            Text("با تکمیل برنامه‌ها نیز امتیاز می‌گیری؛ حداکثر ۱۵ امتیاز در روز.", style = MaterialTheme.typography.bodySmall)
-            Text("سطح کاربری: ${points / 100 + 1}  |  تا سطح بعدی: ${100 - (points % 100)} امتیاز",
+            Text("با تکمیل برنامه‌ها و چالش‌های تب بازی‌ها امتیاز بگیر.", style = MaterialTheme.typography.bodySmall)
+            Text("سطح کاربری: " + faDigits(points / 100 + 1) + "  •  تا سطح بعدی: " + faDigits(100 - (points % 100)),
                 style = MaterialTheme.typography.labelMedium)
+            OutlinedButton(onClick = {
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("bazaar://details?id=ir.enginplus.tahavol365&showAllReviews=true"))
+                runCatching { context.startActivity(intent) }.onFailure {
+                    val web = android.content.Intent(android.content.Intent.ACTION_VIEW,
+                        android.net.Uri.parse("https://cafebazaar.ir/app/ir.enginplus.tahavol365"))
+                    runCatching { context.startActivity(web) }
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("ثبت نظر در کافه‌بازار") }
         }
-    }
-    if (showShop) AlertDialog(onDismissRequest = { showShop = false }, title = { Text("فروشگاه امتیاز") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("موجودی شما: $points امتیاز")
-            Text("بازکردن اسلوب پولی: $AREA_UNLOCK_COST امتیاز برای $AREA_UNLOCK_DAYS روز")
-            Text("افزودن اسلوب جدید: $ADD_AREA_COST امتیاز")
-            Text("افزودن برنامه جدید: $ADD_PROGRAM_COST امتیاز")
-            Text("اسلوبی که با امتیاز ایجاد کنی، برای همیشه روی همین دستگاه باز می‌ماند.")
-        } }, confirmButton = { TextButton(onClick = { showShop = false }) { Text("متوجه شدم") } })
-    if (showMemory) MemoryGameDialog(prefs, { showMemory = false }) { points = currentPoints(prefs) }
-    if (showFocus) FocusGameDialog(prefs, { showFocus = false }) { points = currentPoints(prefs) }
-    if (showQuiz) QuizGameDialog(prefs, { showQuiz = false }) { points = currentPoints(prefs) }
-    if (showSurvey) SurveyDialog(prefs, { showSurvey = false }) {
-        points = currentPoints(prefs)
-        message = "ممنون از شرکت در نظرسنجی؛ ۱۰ امتیاز دریافت کردی."
     }
 }
 
