@@ -649,7 +649,9 @@ private fun ProgramCard(
                 Checkbox(checked = checked, onCheckedChange = {
                     checked = it
                     prefs.edit().putBoolean(key, it).apply()
-                    if (it) awardProgramCompletion(prefs, dateText, areaName, program.title)
+                    if (it && dateText == LocalDate.now().toString()) {
+                        awardProgramCompletion(prefs, dateText, areaName, program.title)
+                    }
                     onChanged()
                 })
                 TextButton(onClick = onEdit) { Text("ویرایش") }
