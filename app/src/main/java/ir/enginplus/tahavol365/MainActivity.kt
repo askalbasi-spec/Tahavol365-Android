@@ -45,9 +45,107 @@ import ir.cafebazaar.poolakey.config.SecurityCheck
 import ir.cafebazaar.poolakey.request.PurchaseRequest
 
 class MainActivity : ComponentActivity() {
+    private lateinit var payment: Payment
+    private var paymentConnection: Connection? = null
+    var billingConnected by mutableStateOf(false)
+        private set
+    var adsPermanentlyRemoved by mutableStateOf(false)
+        private set
+    var billingMessage by mutableStateOf("در انتظار اتصال به کافه‌بازار")
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("tahavol365", MODE_PRIVATE)
+        adsPermanentlyRemoved = prefs.getBoolean("ads_removed_lifetime", false)
+        val securityCheck = SecurityCheck.Enable(rsaPublicKey = BuildConfig.IN_APP_BILLING_KEY)
+        val paymentConfig = PaymentConfiguration(localSecurityCheck = securityCheck)
+        payment = Payment(context = this, config = paymentConfig)
+        paymentConnection = payment.connect {
+            connectionSucceed {
+                runOnUiThread {
+                    billingConnected = true
+                    billingMessage = "اتصال به کافه‌بازار برقرار شد."
+                }
+                restoreAdRemoval()
+            }
+            connectionFailed { throwable ->
+                runOnUiThread {
+                    billingConnected = false
+                    billingMessage = "اتصال ناموفق: ${throwable.message ?: "خطای نامشخص"}"
+                }
+            }
+            disconnected {
+                runOnUiThread {
+                    billingConnected = false
+                    billingMessage = "اتصال کافه‌بازار قطع شد."
+                }
+            }
+        }
         setContent { TahavolApp() }
+    }
+
+    private fun restoreAdRemoval() {
+        payment.getPurchasedProducts {
+            querySucceed { purchases ->
+                val owned = purchases.any { it.productId == "remove_ads_lifetime" }
+                runOnUiThread {
+                    adsPermanentlyRemoved = owned
+                    getSharedPreferences("tahavol365", MODE_PRIVATE).edit()
+                        .putBoolean("ads_removed_lifetime", owned).apply()
+                    billingMessage = if (owned) "حذف دائمی تبلیغات فعال است." else "آماده خرید حذف دائمی تبلیغات."
+                }
+            }
+            queryFailed { throwable ->
+                runOnUiThread {
+                    billingMessage = "بازیابی خرید ناموفق بود: ${throwable.message ?: "خطای نامشخص"}"
+                }
+            }
+        }
+    }
+
+    fun purchaseAdRemoval() {
+        if (!billingConnected) {
+            billingMessage = "اتصال به کافه‌بازار برقرار نیست."
+            return
+        }
+        if (adsPermanentlyRemoved) {
+            billingMessage = "این محصول قبلاً خریداری شده است."
+            return
+        }
+        payment.purchaseProduct(
+            registry = activityResultRegistry,
+            request = PurchaseRequest(
+                productId = "remove_ads_lifetime",
+                payload = "tahavol365_remove_ads"
+            )
+        ) {
+            purchaseFlowBegan {
+                runOnUiThread { billingMessage = "در انتظار تکمیل پرداخت..." }
+            }
+            failedToBeginFlow { throwable ->
+                runOnUiThread { billingMessage = "شروع پرداخت ناموفق بود: ${throwable.message ?: "خطای نامشخص"}" }
+            }
+            purchaseSucceed {
+                runOnUiThread {
+                    adsPermanentlyRemoved = true
+                    getSharedPreferences("tahavol365", MODE_PRIVATE).edit()
+                        .putBoolean("ads_removed_lifetime", true).apply()
+                    billingMessage = "خرید موفق بود؛ حذف دائمی تبلیغات فعال شد."
+                }
+            }
+            purchaseCanceled {
+                runOnUiThread { billingMessage = "خرید لغو شد." }
+            }
+            purchaseFailed { throwable ->
+                runOnUiThread { billingMessage = "خرید ناموفق بود: ${throwable.message ?: "خطای نامشخص"}" }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        paymentConnection?.disconnect()
+        super.onDestroy()
     }
 }
 
