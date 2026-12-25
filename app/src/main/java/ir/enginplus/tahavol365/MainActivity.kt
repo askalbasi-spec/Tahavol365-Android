@@ -429,7 +429,7 @@ private fun ThemeSelector(selectedId: String, onSelected: (String) -> Unit) {
 }
 private fun progressColor(progress: Float): Color = when { progress < 0.5f -> Color(0xFFD84343); progress < 0.8f -> Color(0xFFE0A322); else -> Color(0xFF2E8B57) }
 @Composable
-private fun ProgressDonut(progress: Float, modifier: Modifier = Modifier) {
+internal fun ProgressDonut(progress: Float, modifier: Modifier = Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 12.dp.toPx()
