@@ -66,6 +66,8 @@ private fun TahavolApp() {
     var loggedIn by remember { mutableStateOf(prefs.getBoolean("auth_logged_in", false)) }
     var showProfileEditor by remember { mutableStateOf(false) }
     var profileRefresh by remember { mutableIntStateOf(0) }
+    var editAreaIndex by remember { mutableIntStateOf(-1) }
+    var deleteAreaIndex by remember { mutableIntStateOf(-1) }
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", "green") ?: "green") }
     val dateText = selectedDate.toString()
     val dayNumber = (ChronoUnit.DAYS.between(startDate, selectedDate) + 1).toInt()
@@ -135,7 +137,9 @@ private fun TahavolApp() {
                             onEditProfile = { showProfileEditor = true },
                             onLogout = { prefs.edit().putBoolean("auth_logged_in", false).commit(); loggedIn = false },
                             themeId = themeId,
-                            onThemeChange = { themeId = it; prefs.edit().putString("theme_id", it).apply() }
+                            onThemeChange = { themeId = it; prefs.edit().putString("theme_id", it).apply() },
+                            onEditArea = { editAreaIndex = it },
+                            onDeleteArea = { deleteAreaIndex = it }
                         )
                     } else {
                         AreaScreen(
@@ -153,6 +157,25 @@ private fun TahavolApp() {
 
             if (showProfileEditor) {
                 ProfileEditorDialog(prefs = prefs, onDismiss = { showProfileEditor = false }, onSaved = { profileRefresh++ })
+            }
+            if (editAreaIndex in areas.indices) {
+                EditAreaDialog(areas[editAreaIndex], { editAreaIndex = -1 }) { name, description ->
+                    val list = areas.toMutableList()
+                    list[editAreaIndex] = list[editAreaIndex].copy(name = name, description = description)
+                    areas = list
+                    saveGrowthAreas(prefs, areas)
+                    editAreaIndex = -1
+                    refresh++
+                }
+            }
+            if (deleteAreaIndex in areas.indices) {
+                ConfirmDeleteDialog("حذف اسلوب", "آیا اسلوب انتخاب‌شده و تمام برنامه‌های آن حذف شود؟", { deleteAreaIndex = -1 }) {
+                    areas = areas.toMutableList().also { it.removeAt(deleteAreaIndex) }
+                    saveGrowthAreas(prefs, areas)
+                    deleteAreaIndex = -1
+                    selectedArea = -1
+                    refresh++
+                }
             }
             if (showAddArea) {
                 AddAreaDialog(onDismiss = { showAddArea = false }) { name, description ->
@@ -249,7 +272,9 @@ private fun Dashboard(
     onEditProfile: () -> Unit,
     onLogout: () -> Unit,
     themeId: String,
-    onThemeChange: (String) -> Unit
+    onThemeChange: (String) -> Unit,
+    onEditArea: (Int) -> Unit,
+    onDeleteArea: (Int) -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -294,12 +319,13 @@ private fun Dashboard(
                 val done = area.programs.count {
                     prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
                 }
-                AreaDashboardButton(
-                    title = area.name,
-                    done = done,
-                    total = area.programs.size,
-                    onClick = { onOpenArea(index) }
-                )
+                Column {
+                    AreaDashboardButton(title = area.name, done = done, total = area.programs.size, onClick = { onOpenArea(index) })
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        TextButton(onClick = { onEditArea(index) }) { Text("ویرایش", style = MaterialTheme.typography.labelSmall) }
+                        TextButton(onClick = { onDeleteArea(index) }) { Text("حذف", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
             }
         }
 
