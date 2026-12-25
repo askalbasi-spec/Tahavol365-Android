@@ -314,9 +314,9 @@ private fun MatrixPuzzle(prefs: SharedPreferences, close: () -> Unit, changed: (
         Text("●  ▲  ■\n▲  ■  ◆\n■  ◆  ؟", style=MaterialTheme.typography.headlineMedium, fontWeight=FontWeight.Bold)
         val options=listOf("●","▲","■","◆")
         options.forEachIndexed { i,s ->
-            OutlinedButton(onClick={if(!finished){selected=i;finished=true;if(i==3 && gameReward(prefs,"matrix"))changed()}}, modifier=Modifier.fillMaxWidth()) { Text(s, style=MaterialTheme.typography.titleLarge) }
+            OutlinedButton(onClick={if(!finished){selected=i;finished=true;if(i==0 && gameReward(prefs,"matrix"))changed()}}, modifier=Modifier.fillMaxWidth()) { Text(s, style=MaterialTheme.typography.titleLarge) }
         }
-        if(finished) Text(if(selected==3) "تحلیل درست؛ ماتریس کامل شد." else "پاسخ درست: ◆", color=MaterialTheme.colorScheme.primary)
+        if(finished) Text(if(selected==0) "تحلیل درست؛ ماتریس کامل شد." else "پاسخ درست: ●", color=MaterialTheme.colorScheme.primary)
     }
 }
 
