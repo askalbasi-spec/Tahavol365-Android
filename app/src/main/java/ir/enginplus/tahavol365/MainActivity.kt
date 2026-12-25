@@ -68,6 +68,8 @@ private fun TahavolApp() {
     var profileRefresh by remember { mutableIntStateOf(0) }
     var editAreaIndex by remember { mutableIntStateOf(-1) }
     var deleteAreaIndex by remember { mutableIntStateOf(-1) }
+    var editProgramIndex by remember { mutableIntStateOf(-1) }
+    var deleteProgramIndex by remember { mutableIntStateOf(-1) }
     var themeId by remember { mutableStateOf(prefs.getString("theme_id", "green") ?: "green") }
     val dateText = selectedDate.toString()
     val dayNumber = (ChronoUnit.DAYS.between(startDate, selectedDate) + 1).toInt()
@@ -75,7 +77,7 @@ private fun TahavolApp() {
     val completedToday = areas.sumOf { area ->
         area.programs.count { prefs.getBoolean(doneKey(dateText, area.name, it.title), false) }
     }
-    val percent = completedToday.toFloat() / allPrograms.toFloat()
+    val percent = if (allPrograms == 0) 0f else completedToday.toFloat() / allPrograms.toFloat()
     BackHandler(enabled = loggedIn) { if (selectedArea >= 0) selectedArea = -1 else showExitSave = true }
 
     MaterialTheme(colorScheme = schemeForTheme(themeById(themeId))) {
@@ -148,7 +150,9 @@ private fun TahavolApp() {
                             dateText = dateText,
                             prefs = prefs,
                             onChanged = { refresh++ },
-                            onAddProgram = { showAddProgram = true }
+                            onAddProgram = { showAddProgram = true },
+                            onEditProgram = { editProgramIndex = it },
+                            onDeleteProgram = { deleteProgramIndex = it }
                         )
                     }
                 }
@@ -174,6 +178,28 @@ private fun TahavolApp() {
                     saveGrowthAreas(prefs, areas)
                     deleteAreaIndex = -1
                     selectedArea = -1
+                    refresh++
+                }
+            }
+            if (editProgramIndex >= 0 && selectedArea in areas.indices && editProgramIndex < areas[selectedArea].programs.size) {
+                EditProgramDialog(areas[selectedArea].programs[editProgramIndex], { editProgramIndex = -1 }) { program ->
+                    val list = areas.toMutableList()
+                    val area = list[selectedArea]
+                    list[selectedArea] = area.copy(programs = area.programs.toMutableList().also { it[editProgramIndex] = program })
+                    areas = list
+                    saveGrowthAreas(prefs, areas)
+                    editProgramIndex = -1
+                    refresh++
+                }
+            }
+            if (deleteProgramIndex >= 0 && selectedArea in areas.indices && deleteProgramIndex < areas[selectedArea].programs.size) {
+                ConfirmDeleteDialog("حذف برنامه", "آیا این برنامه حذف شود؟", { deleteProgramIndex = -1 }) {
+                    val list = areas.toMutableList()
+                    val area = list[selectedArea]
+                    list[selectedArea] = area.copy(programs = area.programs.toMutableList().also { it.removeAt(deleteProgramIndex) })
+                    areas = list
+                    saveGrowthAreas(prefs, areas)
+                    deleteProgramIndex = -1
                     refresh++
                 }
             }
@@ -238,7 +264,7 @@ private fun DateNavigator(
     onNext: () -> Unit,
     onPick: () -> Unit
 ) {
-    Card(shape = RoundedCornerShape(16.dp)) {
+    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -411,7 +437,9 @@ private fun AreaScreen(
     dateText: String,
     prefs: android.content.SharedPreferences,
     onChanged: () -> Unit,
-    onAddProgram: () -> Unit
+    onAddProgram: () -> Unit,
+    onEditProgram: (Int) -> Unit,
+    onDeleteProgram: (Int) -> Unit
 ) {
     val area = areas[areaIndex]
     val areaDone = area.programs.count {
@@ -433,7 +461,9 @@ private fun AreaScreen(
                 program = program,
                 dateText = dateText,
                 prefs = prefs,
-                onChanged = onChanged
+                onChanged = onChanged,
+                onEdit = { onEditProgram(index) },
+                onDelete = { onDeleteProgram(index) }
             )
         }
         DailyAreaReport(areaName = area.name, dateText = dateText, programTitles = area.programs.map { it.title }, prefs = prefs)
@@ -460,9 +490,9 @@ private fun DailyAreaReport(
             Text("تاریخ: " + dateText)
             Text("تمرین‌های انجام‌شده: " + completed + " از " + programTitles.size)
             LinearProgressIndicator(progress = { completed.toFloat() / programTitles.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth(), color = progressColor(completed.toFloat() / programTitles.size.coerceAtLeast(1)))
-            Text("درصد پیشرفت: " + (completed * 100 / programTitles.size.coerceAtLeast(1)) + "٪")
+            Text("درصد پیشرفت: " + (completed * 100 / programTitles.size.coerceAtLeast(1)) + "٪", color = progressColor(completed.toFloat() / programTitles.size.coerceAtLeast(1)), fontWeight = FontWeight.Bold)
             Text("یادداشت‌های ثبت‌شده: " + notes + " از " + programTitles.size)
-            Text(if (completed == programTitles.size) "نتیجه امروز: همه تمرین‌ها انجام شده است." else "تمرین‌های باقی‌مانده: " + (programTitles.size - completed))
+            Text(if (completed == programTitles.size) "نتیجه امروز: همه تمرین‌ها انجام شده است." else "تمرین‌های باقی‌مانده: " + (programTitles.size - completed), color = progressColor(completed.toFloat() / programTitles.size.coerceAtLeast(1)), fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -516,7 +546,9 @@ private fun ProgramCard(
     program: DailyProgram,
     dateText: String,
     prefs: android.content.SharedPreferences,
-    onChanged: () -> Unit
+    onChanged: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val key = doneKey(dateText, areaName, program.title)
     var checked by remember(key) { mutableStateOf(prefs.getBoolean(key, false)) }
@@ -537,6 +569,8 @@ private fun ProgramCard(
                     prefs.edit().putBoolean(key, it).apply()
                     onChanged()
                 })
+                TextButton(onClick = onEdit) { Text("ویرایش") }
+                TextButton(onClick = onDelete) { Text("حذف", color = MaterialTheme.colorScheme.error) }
             }
             Text("هدف", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text(program.purpose)
