@@ -343,7 +343,7 @@ private fun SequencePuzzle(prefs: SharedPreferences, close: () -> Unit, changed:
 }
 
 @Composable
-internal fun StoreTab(prefs: SharedPreferences, areas: List<GrowthArea>, onAddArea: () -> Unit, onOpenAreas: () -> Unit, onChanged: () -> Unit) {
+internal fun StoreTab(prefs: SharedPreferences, areas: List<GrowthArea>, onAddArea: () -> Unit, onOpenAreas: () -> Unit, onChanged: () -> Unit, billingConnected: Boolean, adsRemoved: Boolean, billingMessage: String, onBuyAdRemoval: () -> Unit) {
     var selected by remember { mutableIntStateOf(-1) }
     var refresh by remember { mutableIntStateOf(0) }
     val points=currentPoints(prefs)
@@ -364,9 +364,17 @@ internal fun StoreTab(prefs: SharedPreferences, areas: List<GrowthArea>, onAddAr
         Card(Modifier.fillMaxWidth(), shape=RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("خرید درون‌برنامه‌ای کافه‌بازار", style=MaterialTheme.typography.titleLarge, fontWeight=FontWeight.Bold)
-                Text("حذف دائمی تبلیغات و خرید امکانات ویژه با پرداخت امن کافه‌بازار.")
-                Button(onClick={}, enabled=false, modifier=Modifier.fillMaxWidth()) { Text("اتصال پرداخت در انتظار شناسه محصول بازار") }
-                Text("برای فعال‌سازی پرداخت واقعی باید شناسه دقیق محصول و کلید عمومی RSA کافه‌بازار در پروژه ثبت شود.", style=MaterialTheme.typography.bodySmall)
+                Text("حذف دائمی تبلیغات با پرداخت یک‌باره از طریق کافه‌بازار.")
+                Text("قیمت ثبت‌شده: ۵۹٬۰۰۰ تومان", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                if (adsRemoved) {
+                    Text("این محصول قبلاً خریداری شده است؛ تبلیغات حذف شده‌اند.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                } else {
+                    Button(onClick = onBuyAdRemoval, enabled = billingConnected, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (billingConnected) "خرید و حذف دائمی تبلیغات" else "در انتظار اتصال به کافه‌بازار")
+                    }
+                }
+                Text(billingMessage, style = MaterialTheme.typography.bodySmall)
+                Text("بازیابی مالکیت خرید به‌صورت خودکار هنگام اتصال به کافه‌بازار انجام می‌شود.", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
