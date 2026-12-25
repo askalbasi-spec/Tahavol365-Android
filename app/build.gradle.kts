@@ -31,6 +31,9 @@ android {
         compose = true
         buildConfig = true
     }
+    defaultConfig {
+        buildConfigField("String", "IN_APP_BILLING_KEY", "\"MIHNMA0GCSqGSIb3DQEBAQUAA4G7ADCBtwKBrwDdNvkKyAZlpOEc7DIv+9pPCSNKC3oIiMhAOrrMuyRNlGRKIdMhFM68wNLkGo7Hs3+E74XNIO1jb/ZOPgceKGGvAb/nxkI7uwQDWyBlP9CPzIciBu803JdrHlF7fH2VDx8NXry/0Qr29W9gZGxa+1oE8B2IIluo1S3q1RnHCY5S4cXdE6B+rfQHIbzSX3wTyORIkTt8PYmDRpNtDXfQDFBmWK38grQIKdeIFwj+0kMCAwEAAQ==\"")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
