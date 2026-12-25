@@ -334,22 +334,42 @@ private fun Dashboard(
         Text("برای ورود به برنامه‌های اجرایی هر اسلوب، دکمه مربوط را انتخاب کنید.",
             style = MaterialTheme.typography.bodySmall)
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxWidth().height(540.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            userScrollEnabled = false
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            itemsIndexed(areas) { index, area ->
-                val done = area.programs.count {
-                    prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
-                }
-                Column {
-                    AreaDashboardButton(title = area.name, done = done, total = area.programs.size, onClick = { onOpenArea(index) })
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        TextButton(onClick = { onEditArea(index) }) { Text("ویرایش", style = MaterialTheme.typography.labelSmall) }
-                        TextButton(onClick = { onDeleteArea(index) }) { Text("حذف", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
+            areas.indices.chunked(2).forEach { rowIndices ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowIndices.forEach { index ->
+                        val area = areas[index]
+                        val done = area.programs.count {
+                            prefs.getBoolean(doneKey(dateText, area.name, it.title), false)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            AreaDashboardButton(
+                                title = area.name,
+                                done = done,
+                                total = area.programs.size,
+                                onClick = { onOpenArea(index) }
+                            )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                TextButton(onClick = { onEditArea(index) }) {
+                                    Text("ویرایش", style = MaterialTheme.typography.labelSmall)
+                                }
+                                TextButton(onClick = { onDeleteArea(index) }) {
+                                    Text("حذف", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                    if (rowIndices.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
