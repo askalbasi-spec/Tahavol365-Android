@@ -141,7 +141,14 @@ private fun TahavolApp() {
                             themeId = themeId,
                             onThemeChange = { themeId = it; prefs.edit().putString("theme_id", it).apply() },
                             onEditArea = { editAreaIndex = it },
-                            onDeleteArea = { deleteAreaIndex = it }
+                            onDeleteArea = { deleteAreaIndex = it },
+                            onRestoreBackup = {
+                                areas = loadGrowthAreas(prefs)
+                                themeId = prefs.getString("theme_id", "green") ?: "green"
+                                refresh++
+                                profileRefresh++
+                                selectedArea = -1
+                            }
                         )
                     } else {
                         AreaScreen(
@@ -309,7 +316,8 @@ private fun Dashboard(
     themeId: String,
     onThemeChange: (String) -> Unit,
     onEditArea: (Int) -> Unit,
-    onDeleteArea: (Int) -> Unit
+    onDeleteArea: (Int) -> Unit,
+    onRestoreBackup: () -> Unit
 ) {
     var showAreaCostWarning by remember { mutableStateOf(false) }
     Column(
@@ -319,6 +327,7 @@ private fun Dashboard(
         ProfileHeader(prefs = prefs, onEdit = onEditProfile, onLogout = onLogout)
         ThemeSelector(selectedId = themeId, onSelected = onThemeChange)
         RewardsCenter(prefs = prefs, refresh = refresh)
+        BackupCenter(prefs = prefs, onRestored = onRestoreBackup)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
