@@ -28,5 +28,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    // Adivery Android SDK: version follows the publisher's current official sample.
+    implementation("com.adivery:sdk:4.10.0-alpha.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
